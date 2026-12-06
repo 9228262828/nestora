@@ -4,6 +4,7 @@ import '../../../core/widgets/nestora_empty_state.dart';
 import '../../rooms/data/room_repository.dart';
 import '../../rooms/models/room_model.dart';
 import '../../rooms/presentation/room_editor_screen.dart';
+import '../../settings/presentation/settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -35,70 +36,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _createRoom() async {
-    final nameController = TextEditingController();
-    final widthController = TextEditingController(text: '4');
-    final lengthController = TextEditingController(text: '5');
-
     final result = await showDialog<RoomModel>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(_strings.createRoom),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameController,
-              decoration: InputDecoration(labelText: _strings.roomName),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: widthController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(labelText: '${_strings.width} (${_strings.meters})'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: lengthController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(labelText: '${_strings.length} (${_strings.meters})'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(_strings.cancel),
-          ),
-          FilledButton(
-            onPressed: () {
-              final name = nameController.text.trim();
-              final width = double.tryParse(widthController.text.trim());
-              final length = double.tryParse(lengthController.text.trim());
-              if (name.isEmpty || width == null || length == null ||
-                  width <= 0 || length <= 0 || width > 30 || length > 30) {
-                return;
-              }
-              Navigator.pop(
-                dialogContext,
-                RoomModel(
-                  id: DateTime.now().microsecondsSinceEpoch.toString(),
-                  name: name,
-                  width: width,
-                  length: length,
-                ),
-              );
-            },
-            child: Text(_strings.createRoom),
-          ),
-        ],
-      ),
+      builder: (_) => _CreateRoomDialog(strings: _strings),
     );
-
-    nameController.dispose();
-    widthController.dispose();
-    lengthController.dispose();
-
-    if (result == null) return;
+    if (!mounted || result == null) return;
     await _repository.save(result);
     await _loadRooms();
     if (!mounted) return;
@@ -153,6 +95,16 @@ class _HomeScreenState extends State<HomeScreen> {
           style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.8),
         ),
         actions: [
+          IconButton(
+            tooltip: _strings.isArabic ? 'الإعدادات' : 'Settings',
+            onPressed: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const SettingsScreen()),
+              );
+              if (mounted) _loadRooms();
+            },
+            icon: const Icon(Icons.settings_outlined),
+          ),
           IconButton(
             tooltip: 'Refresh',
             onPressed: _loadRooms,
@@ -243,6 +195,100 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ],
                 ),
+    );
+  }
+}
+
+
+class _CreateRoomDialog extends StatefulWidget {
+  const _CreateRoomDialog({required this.strings});
+  final NestoraStrings strings;
+
+  @override
+  State<_CreateRoomDialog> createState() => _CreateRoomDialogState();
+}
+
+class _CreateRoomDialogState extends State<_CreateRoomDialog> {
+  late final TextEditingController _nameController;
+  late final TextEditingController _widthController;
+  late final TextEditingController _lengthController;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController();
+    _widthController = TextEditingController(text: '4');
+    _lengthController = TextEditingController(text: '5');
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _widthController.dispose();
+    _lengthController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final name = _nameController.text.trim();
+    final width = double.tryParse(_widthController.text.trim());
+    final length = double.tryParse(_lengthController.text.trim());
+    if (name.isEmpty || width == null || length == null || width <= 0 ||
+        length <= 0 || width > 30 || length > 30) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(widget.strings.isArabic
+            ? 'أدخل اسمًا وأبعادًا صحيحة (من 1 إلى 30 مترًا).'
+            : 'Enter a name and valid dimensions (1–30 meters).')),
+      );
+      return;
+    }
+    Navigator.of(context).pop(RoomModel(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      name: name,
+      width: width,
+      length: length,
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = widget.strings;
+    return AlertDialog(
+      title: Text(strings.createRoom),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _nameController,
+              textInputAction: TextInputAction.next,
+              decoration: InputDecoration(labelText: strings.roomName),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _widthController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.next,
+              decoration: InputDecoration(labelText: '${strings.width} (${strings.meters})'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _lengthController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _submit(),
+              decoration: InputDecoration(labelText: '${strings.length} (${strings.meters})'),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(strings.cancel),
+        ),
+        FilledButton(onPressed: _submit, child: Text(strings.createRoom)),
+      ],
     );
   }
 }

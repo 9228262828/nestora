@@ -30,6 +30,11 @@ class RoomRepository {
     await _write(rooms);
   }
 
+  Future<void> clearAll() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_key);
+  }
+
   Future<void> delete(String id) async {
     final rooms = await getAll();
     rooms.removeWhere((room) => room.id == id);
